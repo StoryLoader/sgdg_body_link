@@ -23,9 +23,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermissionsResultListener {
+class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermissionsResultListener,
+    PluginRegistry.ActivityResultListener {
     private lateinit var context: Context
     private lateinit var store: HealthStore
+    private lateinit var folder: RouteFolder
     private lateinit var health: MethodChannel
     private lateinit var ble: MethodChannel
     private lateinit var events: EventChannel
@@ -34,6 +36,7 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
     private var binding: ActivityPluginBinding? = null
     private var allowWaiting: Result? = null
     private var namesWaiting: Result? = null
+    private var folderWaiting: Result? = null
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val activity: Activity? get() = binding?.activity
@@ -41,6 +44,7 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
     override fun onAttachedToEngine(b: FlutterPlugin.FlutterPluginBinding) {
         context = b.applicationContext
         store = HealthStore(context)
+        folder = RouteFolder(context)
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         health = MethodChannel(b.binaryMessenger, "sgdg_body_link").apply { setMethodCallHandler(::onHealth) }
         ble = MethodChannel(b.binaryMessenger, "sgdg_body_link/ble").apply { setMethodCallHandler(::onBle) }
@@ -72,6 +76,10 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
             "acceptFiles" -> return result.success(acceptFiles(call.arguments == true))
             "takeFile" -> return result.success(BodyLinkFileActivity.take())
             "watches" -> return watches(call.arguments == true, result)
+            "folder" -> return folder(call.arguments == true, result)
+            "dropFolder" -> return result.success(runCatching { folder.drop() }.isSuccess)
+            "folderFiles" -> return later(result) { folder.files() }
+            "readFile" -> return later(result) { folder.read(call.argument<String>("id").orEmpty()) }
         }
         if (status != "ready" || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return result.success(if (call.method == "granted" || call.method == "request") false else emptyList<Any>())
@@ -104,6 +112,41 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
                 result.error(e.javaClass.simpleName, e.message, null)
             }
         }
+    }
+
+    private fun later(result: Result, work: () -> Any?) {
+        scope.launch {
+            try {
+                result.success(withContext(Dispatchers.IO) { work() })
+            } catch (e: Exception) {
+                result.error(e.javaClass.simpleName, e.message, null)
+            }
+        }
+    }
+
+    /** "ok": a folder was chosen · "no": not chosen · "missing": Samsung Health has not saved a route on this phone yet. */
+    private fun folder(ask: Boolean, result: Result) {
+        if (runCatching { folder.saved() }.getOrNull() != null) return result.success("ok")
+        val a = activity
+        if (!ask || a == null) return result.success("no")
+        val intent = folder.ask() ?: return result.success("missing")
+        folderWaiting?.success("no")
+        folderWaiting = result
+        try {
+            a.startActivityForResult(intent, ASK_FOLDER)
+        } catch (e: Exception) {
+            folderWaiting = null
+            result.success("no")
+        }
+    }
+
+    override fun onActivityResult(code: Int, resultCode: Int, data: Intent?): Boolean {
+        if (code != ASK_FOLDER) return false
+        val uri = data?.data
+        val ok = resultCode == Activity.RESULT_OK && uri != null && runCatching { folder.keep(uri) }.isSuccess
+        folderWaiting?.success(if (ok) "ok" else "no")
+        folderWaiting = null
+        return true
     }
 
     private fun time(call: MethodCall, key: String) = (call.argument<Number>(key) ?: 0).toLong()
@@ -209,10 +252,12 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
     override fun onAttachedToActivity(b: ActivityPluginBinding) {
         binding = b
         b.addRequestPermissionsResultListener(this)
+        b.addActivityResultListener(this)
     }
 
     override fun onDetachedFromActivity() {
         binding?.removeRequestPermissionsResultListener(this)
+        binding?.removeActivityResultListener(this)
         binding = null
     }
 
@@ -223,5 +268,6 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
         private const val SAMSUNG = "com.sec.android.app.shealth"
         private const val ASK = 41037
         private const val ASK_NAMES = 41038
+        private const val ASK_FOLDER = 41039
     }
 }

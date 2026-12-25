@@ -9,6 +9,9 @@ A small Flutter plugin with two jobs:
 
 It can also tell the name of the watch paired with the phone (Android, with the Bluetooth permission).
 
+On Android it can read GPX/TCX files from one folder the person picks (Samsung Health saves its routes to a folder
+instead of sharing them through Health Connect).
+
 It never writes health data, never sends anything over the network, and holds no keys.
 
 ## App setup

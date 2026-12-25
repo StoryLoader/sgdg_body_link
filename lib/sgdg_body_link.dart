@@ -82,6 +82,18 @@ class BodyWorkout {
 /// ready: can be read now · needsConsent: the person is asked for this one workout · none: no route.
 enum BodyRoute { ready, needsConsent, none }
 
+/// ok: a folder was chosen · no: not chosen · missing: Samsung Health has not saved a route on this phone yet.
+enum BodyFolder { ok, no, missing }
+
+/// A route file in the chosen folder. [time] is when it was saved (UTC milliseconds, 0 when unknown).
+class BodyFile {
+  const BodyFile(this.id, this.name, this.size, this.time);
+  final String id;
+  final String name;
+  final int size;
+  final int time;
+}
+
 /// Heart rate samples of one source app, sorted by time.
 class BodyHeart {
   const BodyHeart(this.source, this.times, this.bpms);
@@ -166,6 +178,47 @@ class BodyLink {
       return null;
     }
   }
+
+  /// Android: read access to the folder where Samsung Health saves its routes. [ask] shows the system folder screen
+  /// when no folder was chosen yet. Always [BodyFolder.no] elsewhere.
+  static Future<BodyFolder> folder({bool ask = false}) async {
+    try {
+      return switch (await _ch.invokeMethod<String>('folder', ask)) {
+        'ok' => BodyFolder.ok,
+        'missing' => BodyFolder.missing,
+        _ => BodyFolder.no,
+      };
+    } on MissingPluginException {
+      return BodyFolder.no;
+    } on PlatformException {
+      return BodyFolder.no;
+    }
+  }
+
+  /// Gives the folder back.
+  static Future<void> dropFolder() async {
+    try {
+      await _ch.invokeMethod<bool>('dropFolder');
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+  }
+
+  /// GPX/TCX files in that folder, newest first.
+  static Future<List<BodyFile>> folderFiles() async {
+    final raw = await _ch.invokeMethod<List<Object?>>('folderFiles');
+    return [
+      for (final e in raw ?? const [])
+        if (e is Map && e['id'] is String)
+          BodyFile(e['id'] as String, '${e['name'] ?? ''}',
+              e['size'] is int ? e['size'] as int : 0, e['time'] is int ? e['time'] as int : 0),
+    ]..sort((a, b) => b.time.compareTo(a.time));
+  }
+
+  static Future<Uint8List?> readFile(String id) =>
+      _ch.invokeMethod<Uint8List>('readFile', {'id': id});
 
   static Future<List<BodyWorkout>> workouts(DateTime from, DateTime to) async {
     final raw = await _ch.invokeMethod<List<Object?>>('workouts', _span(from, to));

@@ -86,4 +86,25 @@ void main() {
     expect(r.map((p) => p.time), [10, 20]);
     expect(r.first.alt, isNull);
   });
+
+  test('folder: answers, newest file first, nothing on phones without it', () async {
+    answer((c) => switch (c.method) {
+          'folder' => c.arguments == true ? 'missing' : 'ok',
+          'folderFiles' => [
+              {'id': 'a', 'name': 'a.gpx', 'size': 10, 'time': 5},
+              {'id': 'b', 'name': 'b.gpx', 'size': 20, 'time': 9},
+              {'name': 'no id'},
+              'x',
+            ],
+          'readFile' => Uint8List.fromList([1, 2]),
+          _ => null,
+        });
+    expect(await BodyLink.folder(), BodyFolder.ok);
+    expect(await BodyLink.folder(ask: true), BodyFolder.missing);
+    expect((await BodyLink.folderFiles()).map((f) => f.id), ['b', 'a']);
+    expect(await BodyLink.readFile('a'), [1, 2]);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null);
+    expect(await BodyLink.folder(ask: true), BodyFolder.no);
+    await BodyLink.dropFolder();
+  });
 }
