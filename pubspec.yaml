@@ -1,0 +1,25 @@
+name: sgdg_body_link
+description: Reads workouts and heart rate from Health Connect / Apple Health, and live heart rate from standard Bluetooth sensors.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: app.ollago.body_link
+        pluginClass: BodyLinkPlugin
+      ios:
+        pluginClass: BodyLinkPlugin

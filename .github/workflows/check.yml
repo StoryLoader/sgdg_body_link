@@ -1,0 +1,23 @@
+name: check
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  dart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter" && echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get && flutter analyze && flutter test
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter" && echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Build a small app that uses the plugin
+        run: |
+          flutter create --platforms=ios --project-name demo --empty "$RUNNER_TEMP/demo"
+          cd "$RUNNER_TEMP/demo"
+          flutter pub add sgdg_body_link --path "$GITHUB_WORKSPACE"
+          printf "import 'package:flutter/widgets.dart';\nimport 'package:sgdg_body_link/sgdg_body_link.dart';\nvoid main() { BodyLink.status(); HeartSensor.instance; runApp(const SizedBox()); }\n" > lib/main.dart
+          flutter build ios --no-codesign --debug
