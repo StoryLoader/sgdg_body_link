@@ -14,6 +14,7 @@ import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
+import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -80,7 +81,7 @@ internal class HealthStore(private val context: Context) {
             }
             row["title"] = s.title.orEmpty()
             row["source"] = s.metadata.dataOrigin.packageName
-            row["device"] = listOfNotNull(s.metadata.device?.manufacturer, s.metadata.device?.model).joinToString(" ")
+            row["device"] = watch(s.metadata.device)
             row["route"] = when (s.exerciseRouteResult) {
                 is ExerciseRouteResult.Data -> "data"
                 is ExerciseRouteResult.ConsentRequired -> "consent"
@@ -152,6 +153,38 @@ internal class HealthStore(private val context: Context) {
             }
             mapOf("source" to source, "t" to times, "b" to bpms)
         }
+
+    /** The newest reading of each app in the last 7 days. */
+    @RequiresApi(Build.VERSION_CODES.O)
+    suspend fun latest(source: String): List<Map<String, Any?>> {
+        val now = Instant.now()
+        val page = client().readRecords(
+            ReadRecordsRequest(
+                recordType = HeartRateRecord::class,
+                timeRangeFilter = TimeRangeFilter.between(now.minusSeconds(7 * 24 * 3600L), now.plusSeconds(3600)),
+                dataOriginFilter = if (source.isEmpty()) emptySet() else setOf(DataOrigin(source)),
+                ascendingOrder = false,
+                pageSize = 200,
+            ),
+        )
+        return page.records.groupBy { it.metadata.dataOrigin.packageName }.mapNotNull { (app, records) ->
+            val (record, last) = records.flatMap { r -> r.samples.map { r to it } }.maxByOrNull { it.second.time } ?: return@mapNotNull null
+            mapOf(
+                "source" to app,
+                "time" to last.time.toEpochMilli(),
+                "bpm" to last.beatsPerMinute,
+                "device" to (watch(record.metadata.device).ifEmpty { records.firstNotNullOfOrNull { r -> watch(r.metadata.device).ifEmpty { null } }.orEmpty() }),
+            )
+        }
+    }
+
+    /** "samsung SM-L310" — empty for the phone itself: some apps write the phone they run on instead of the watch. */
+    private fun watch(d: Device?): String {
+        val model = d?.model.orEmpty().trim()
+        if (d == null || model.isEmpty() || d.type == Device.TYPE_PHONE || model.equals(Build.MODEL, true)) return ""
+        val maker = d.manufacturer.orEmpty().trim()
+        return if (model.startsWith(maker, true)) model else "$maker $model"
+    }
 
     /** The route when it can be read right away, otherwise null: ask the person first. */
     @RequiresApi(Build.VERSION_CODES.O)

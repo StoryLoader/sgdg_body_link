@@ -7,6 +7,8 @@ A small Flutter plugin with two jobs:
 - **Live heart rate** — any watch, band or strap that broadcasts the standard Bluetooth heart rate
   service (`0x180D`).
 
+It can also tell the name of the watch paired with the phone (Android, with the Bluetooth permission).
+
 It never writes health data, never sends anything over the network, and holds no keys.
 
 ## App setup

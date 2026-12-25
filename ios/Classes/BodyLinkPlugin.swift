@@ -43,6 +43,8 @@ public class BodyLinkPlugin: NSObject, FlutterPlugin, FlutterStreamHandler {
     case "request": store.request(reply)
     case "workouts": store.workouts(from: date(args["from"]), to: date(args["to"]), done: reply)
     case "heart": store.heart(from: date(args["from"]), to: date(args["to"]), done: reply)
+    case "latest": store.latest(source: args["source"] as? String ?? "", done: reply)
+    case "watches": result([String]())
     case "route": store.route(id: args["id"] as? String ?? "", done: reply)
     default: result(FlutterMethodNotImplemented)
     }

@@ -132,6 +132,28 @@ final class HealthStore {
     group.notify(queue: .global()) { done(out.value) }
   }
 
+  /// The newest reading of each app in the last 7 days. [source] is the beginning of a bundle id.
+  func latest(source: String, done: @escaping (Any?) -> Void) {
+    guard available, let type = HKQuantityType.quantityType(forIdentifier: .heartRate) else { return done([]) }
+    let range = HKQuery.predicateForSamples(withStart: Date(timeIntervalSinceNow: -7 * 24 * 3600), end: nil, options: [])
+    let newest = NSSortDescriptor(key: HKSampleSortIdentifierEndDate, ascending: false)
+    let unit = bpm
+    let ms = self.ms
+    store.execute(HKSampleQuery(sampleType: type, predicate: range, limit: 200, sortDescriptors: [newest]) { _, samples, _ in
+      var seen = Set<String>()
+      var rows = [[String: Any]]()
+      for s in (samples as? [HKQuantitySample]) ?? [] {
+        let from = s.sourceRevision.source
+        guard source.isEmpty || from.bundleIdentifier.hasPrefix(source), seen.insert(from.bundleIdentifier).inserted else { continue }
+        // Apple Watch writes under the name the person gave it ("Kim's Apple Watch"); other apps write their own name.
+        let apple = from.bundleIdentifier.hasPrefix("com.apple.health")
+        let name = apple ? ((s.sourceRevision.productType ?? "").hasPrefix("Watch") ? from.name : "") : (s.device?.model ?? "")
+        rows.append(["source": from.bundleIdentifier, "time": ms(s.endDate), "bpm": s.quantity.doubleValue(for: unit), "device": name])
+      }
+      done(rows)
+    })
+  }
+
   func heart(from: Date, to: Date, done: @escaping (Any?) -> Void) {
     guard available, let type = HKQuantityType.quantityType(forIdentifier: .heartRate) else { return done([]) }
     // Not .strictStartDate: a sample can hold many values and start before the hike.

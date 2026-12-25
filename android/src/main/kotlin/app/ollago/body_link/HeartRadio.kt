@@ -2,6 +2,7 @@ package app.ollago.body_link
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
@@ -189,6 +190,18 @@ internal class HeartRadio(private val context: Context, private val send: (Map<S
     }
 
     companion object {
+        /** Names of the paired watches and bands, the ones connected right now first. */
+        fun paired(context: Context): List<String> {
+            val bt = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager ?: return emptyList()
+            val near = bt.getConnectedDevices(BluetoothProfile.GATT).map { it.address }.toSet()
+            return bt.adapter?.bondedDevices.orEmpty()
+                .filter { it.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.WEARABLE || it.name.orEmpty().contains("watch", true) }
+                .sortedByDescending { it.address in near }
+                .mapNotNull { it.name?.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+        }
+
         private fun id(short: String) = UUID.fromString("0000$short-0000-1000-8000-00805f9b34fb")
         val SERVICE: UUID = id("180d")
         val MEASUREMENT: UUID = id("2a37")

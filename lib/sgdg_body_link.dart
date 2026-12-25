@@ -91,6 +91,15 @@ class BodyHeart {
   int get length => times.length;
 }
 
+/// The newest heart rate reading of one app and the watch it came from ([device] is empty when the app does not say).
+class BodyLatest {
+  const BodyLatest(this.source, this.time, this.bpm, this.device);
+  final String source;
+  final int time;
+  final int bpm;
+  final String device;
+}
+
 /// One point of a route. Altitude may be missing.
 class BodyPoint {
   const BodyPoint(this.time, this.lat, this.lng, this.alt);
@@ -183,6 +192,26 @@ class BodyLink {
           [for (final p in pairs) p.$2]));
     }
     return out;
+  }
+
+  /// The newest heart rate of the last 7 days, one per app, newest first. [source] looks at that app only.
+  static Future<List<BodyLatest>> latest({String source = ''}) async {
+    final raw = await _ch.invokeMethod<List<Object?>>('latest', {'source': source});
+    final out = <BodyLatest>[];
+    for (final e in raw ?? const []) {
+      if (e is! Map) continue;
+      final t = e['time'], b = e['bpm'];
+      if (t is! num || b is! num || b < 30 || b > 240) continue;
+      out.add(BodyLatest('${e['source'] ?? ''}', t.toInt(), b.round(), '${e['device'] ?? ''}'));
+    }
+    return out..sort((a, b) => b.time.compareTo(a.time));
+  }
+
+  /// Android: names of the watches paired with this phone, connected ones first. Null when the Bluetooth permission is
+  /// missing ([ask] shows the system question). Empty elsewhere.
+  static Future<List<String>?> watches({bool ask = false}) async {
+    final raw = await _ch.invokeMethod<List<Object?>>('watches', ask);
+    return raw == null ? null : [for (final e in raw) '$e'];
   }
 
   /// The route of one workout; empty when there is none or the person said no.

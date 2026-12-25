@@ -53,6 +53,28 @@ void main() {
     expect(h.first.bpms, [90, 100]);
   });
 
+  test('latest: newest first, impossible values are dropped', () async {
+    Object? asked;
+    answer((c) {
+      asked = c.arguments;
+      return [
+        {'source': 'a', 'time': 10, 'bpm': 70, 'device': 'samsung SM-L310'},
+        {'source': 'b', 'time': 30, 'bpm': 81.6},
+        {'source': 'c', 'time': 40, 'bpm': 0},
+        'x',
+      ];
+    });
+    final l = await BodyLink.latest(source: 'a');
+    expect(asked, {'source': 'a'});
+    expect(l.map((e) => (e.source, e.bpm, e.device)), [('b', 82, ''), ('a', 70, 'samsung SM-L310')]);
+  });
+
+  test('watches: null means the permission is missing', () async {
+    answer((c) => c.arguments == true ? ['Galaxy Watch7 (AB12)'] : null);
+    expect(await BodyLink.watches(), isNull);
+    expect(await BodyLink.watches(ask: true), ['Galaxy Watch7 (AB12)']);
+  });
+
   test('route: broken points are dropped', () async {
     answer((c) => [
           [20, 37.6, 126.9, 300.0],

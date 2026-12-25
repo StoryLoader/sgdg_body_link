@@ -33,6 +33,7 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
     private var sink: EventChannel.EventSink? = null
     private var binding: ActivityPluginBinding? = null
     private var allowWaiting: Result? = null
+    private var namesWaiting: Result? = null
     private var scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val activity: Activity? get() = binding?.activity
@@ -70,6 +71,7 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
             "openStore" -> return result.success(openStore(status))
             "acceptFiles" -> return result.success(acceptFiles(call.arguments == true))
             "takeFile" -> return result.success(BodyLinkFileActivity.take())
+            "watches" -> return watches(call.arguments == true, result)
         }
         if (status != "ready" || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             return result.success(if (call.method == "granted" || call.method == "request") false else emptyList<Any>())
@@ -88,6 +90,7 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
                     }
                     "workouts" -> result.success(withContext(Dispatchers.IO) { store.workouts(time(call, "from"), time(call, "to")) })
                     "heart" -> result.success(withContext(Dispatchers.IO) { store.heart(time(call, "from"), time(call, "to")) })
+                    "latest" -> result.success(withContext(Dispatchers.IO) { store.latest(call.argument<String>("source").orEmpty()) })
                     "route" -> {
                         val id = call.argument<String>("id").orEmpty()
                         val (known, route) = withContext(Dispatchers.IO) { store.route(id) }
@@ -137,6 +140,19 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
             open(Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS"))
     }
 
+    // ── Names of the paired watches
+    private fun watches(ask: Boolean, result: Result) {
+        val need = Manifest.permission.BLUETOOTH_CONNECT
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || context.checkSelfPermission(need) == PackageManager.PERMISSION_GRANTED) {
+            return result.success(runCatching { HeartRadio.paired(context) }.getOrDefault(emptyList()))
+        }
+        val a = activity
+        if (!ask || a == null) return result.success(null)
+        namesWaiting?.success(null)
+        namesWaiting = result
+        a.requestPermissions(arrayOf(need), ASK_NAMES)
+    }
+
     // ── Bluetooth heart rate
     private fun onBle(call: MethodCall, result: Result) {
         if (call.method == "allow") return allow(result)
@@ -179,6 +195,11 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
     }
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, grants: IntArray): Boolean {
+        if (code == ASK_NAMES) {
+            namesWaiting?.let { watches(false, it) }
+            namesWaiting = null
+            return true
+        }
         if (code != ASK) return false
         allowWaiting?.success(missing().isEmpty())
         allowWaiting = null
@@ -201,5 +222,6 @@ class BodyLinkPlugin : FlutterPlugin, ActivityAware, PluginRegistry.RequestPermi
     companion object {
         private const val SAMSUNG = "com.sec.android.app.shealth"
         private const val ASK = 41037
+        private const val ASK_NAMES = 41038
     }
 }
