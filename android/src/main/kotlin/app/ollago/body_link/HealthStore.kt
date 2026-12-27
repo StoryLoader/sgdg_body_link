@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.health.connect.client.HealthConnectClient
-import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
 import androidx.health.connect.client.records.DistanceRecord
 import androidx.health.connect.client.records.ElevationGainedRecord
 import androidx.health.connect.client.records.ExerciseRoute
@@ -12,7 +11,6 @@ import androidx.health.connect.client.records.ExerciseRouteResult
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.Record
-import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.records.metadata.Device
 import androidx.health.connect.client.request.AggregateRequest
@@ -105,8 +103,6 @@ internal class HealthStore(private val context: Context) {
                     }
                     if (READ_DISTANCE in ok) row["distanceM"] = own(s, DistanceRecord::class) { Triple(it.startTime, it.endTime, it.distance.inMeters) }
                     if (READ_GAIN in ok) row["gainM"] = own(s, ElevationGainedRecord::class) { Triple(it.startTime, it.endTime, it.elevation.inMeters) }
-                    if (READ_TOTAL in ok) row["kcal"] = own(s, TotalCaloriesBurnedRecord::class) { Triple(it.startTime, it.endTime, it.energy.inKilocalories) }
-                    if (row["kcal"] == null && READ_ACTIVE in ok) row["kcal"] = own(s, ActiveCaloriesBurnedRecord::class) { Triple(it.startTime, it.endTime, it.energy.inKilocalories) }
                 } catch (e: Exception) {
                     // the workout itself is still worth showing
                 }
@@ -117,8 +113,7 @@ internal class HealthStore(private val context: Context) {
 
     /**
      * The app's own records for one workout, added up. Health Connect's own totals are not used for these: an app that is
-     * not on the person's "app sources" list is left out of distance and climb, and calories then come back as an estimate
-     * of the resting burn instead of what the watch measured.
+     * not on the person's "app sources" list is left out of distance and climb.
      */
     @RequiresApi(Build.VERSION_CODES.O)
     private suspend fun <T : Record> own(s: ExerciseSessionRecord, type: KClass<T>, value: (T) -> Triple<Instant, Instant, Double>): Double? {
@@ -198,15 +193,13 @@ internal class HealthStore(private val context: Context) {
     companion object {
         const val READ_HEART = "android.permission.health.READ_HEART_RATE"
         const val READ_DISTANCE = "android.permission.health.READ_DISTANCE"
-        const val READ_TOTAL = "android.permission.health.READ_TOTAL_CALORIES_BURNED"
-        const val READ_ACTIVE = "android.permission.health.READ_ACTIVE_CALORIES_BURNED"
         const val READ_GAIN = "android.permission.health.READ_ELEVATION_GAINED"
 
         private const val HOUR = 3_600_000L
 
         /** Without these two there is nothing to show. */
         val NEEDED = setOf("android.permission.health.READ_EXERCISE", READ_HEART)
-        val PERMISSIONS = NEEDED + setOf(READ_DISTANCE, READ_TOTAL, READ_ACTIVE, READ_GAIN)
+        val PERMISSIONS = NEEDED + setOf(READ_DISTANCE, READ_GAIN)
 
         fun points(route: ExerciseRoute?): List<List<Any?>> = route?.route.orEmpty().map {
             listOf(it.time.toEpochMilli(), it.latitude, it.longitude, it.altitude?.inMeters)

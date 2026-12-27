@@ -4,14 +4,12 @@
 
     <uses-sdk tools:overrideLibrary="androidx.health.connect.client" />
 
-    <!-- Health Connect: read only -->
+    <!-- Health Connect: read only, and only what an imported hike shows (workout, route, heart rate, distance, climb) -->
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_EXERCISE_ROUTES" />
     <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <uses-permission android:name="android.permission.health.READ_DISTANCE" />
     <uses-permission android:name="android.permission.health.READ_ELEVATION_GAINED" />
-    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
-    <uses-permission android:name="android.permission.health.READ_TOTAL_CALORIES_BURNED" />
 
     <!-- Bluetooth heart rate -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
